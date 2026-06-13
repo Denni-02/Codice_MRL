@@ -1,0 +1,80 @@
+clear all
+close all
+clc
+
+% initialize random seed
+rng(1)
+
+% parameters
+numEpisodes = 1e3;
+gamma = 0.99;
+alp_theta = 1e-6;
+alp_w = 1e-6;
+
+% initialize the sytem at random
+s = randn(2,1);
+
+% determine the dimension of the weights
+d_mu = length(feat_mu(s));
+d_sigma = length(feat_sigma(s));
+d_w = length(feat_v(s));
+
+% initialize weights at random
+theta_mu = randn(d_mu, 1);
+theta_sigma = randn(d_sigma, 1);
+w = randn(d_w, 1);
+
+% total return
+totalReturn = zeros(numEpisodes,1);
+
+% repeat over episodes
+for e = 1:numEpisodes
+    % generate initial state at random
+    s = randn(2,1);
+    % compute features of current state
+    x_v = feat_v(s);
+    % initialize I
+    I = 1;
+    % initialize isTerminal
+    if norm(s) < 1e-3
+        isTerminal = true;
+    else
+        isTerminal = false;
+    end
+    % proceed until termination
+    while isTerminal == false
+        % pick an action accordin to the distribution
+        a = continuous_gaussian(s, theta_mu, theta_sigma);
+        % apply action and measure next state and reward
+        [sp, r, isTerminal] = environment(s, a);
+        % update the total return
+        totalReturn(e) = totalReturn(e) 
+        % compute features for next state
+        x_vp = feat_v(sp);
+        if isTerminal
+            % compute temporal difference error
+            delta = r - w*x_v;
+        else
+            % compute temporal difference error
+            delta = r + gamma*w'*x_vp - w*x_v;
+        end
+        % compute gradient of ln(pi)
+        x_mu = feat_mu(s);
+        x_sigma = feat_sigma(s);
+        mu = theta_mu'*x_mu;
+        sigma = exp(theta_sigma'*x_sigma);
+        gradlnpi_mu = (a - mu)/sigma^2*x_mu;
+        gradlnpi_sigma = ((a - mu)^2/sigma^2 - 1)*x_sigma;
+        % perform the update
+        theta_mu = theta_mu + alp_theta*I*delta*gradlnpi_mu;
+        theta_sigma = theta_sigma + alp_theta*I*delta*gradlnpi_sigma;
+        % update the eights of the value function
+        w = w + alp_w*delta*x_v;
+        if isTerminal == false
+            % proceed to next state
+            x_v = x_vp;
+            s = sp;
+            I = gamma*I;
+        end
+    end
+end
